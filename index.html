@@ -1,0 +1,1625 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Gilgamesh Tales</title>
+    <style>
+      :root {
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top, 0px);
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+      }
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+        background: #120d0a;
+        color: #f3e3b8;
+        font-family: "Courier New", monospace;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        overflow: hidden;
+      }
+      canvas {
+        width: min(100vw, calc((100vh - 90px) * 16 / 9));
+        image-rendering: pixelated;
+        background: #000;
+        touch-action: none;
+      }
+      #tc {
+        display: none;
+        width: 100%;
+        justify-content: space-between;
+        padding: 8px 16px;
+        box-sizing: border-box;
+      }
+      #tc b {
+        display: inline-block;
+        width: 56px;
+        height: 56px;
+        line-height: 56px;
+        text-align: center;
+        margin: 0 4px;
+        background: #3a2a1a;
+        border: 2px solid #e8c76a;
+        border-radius: 10px;
+        font-size: 22px;
+        user-select: none;
+      }
+      @media (pointer: coarse) {
+        #tc {
+          display: flex;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="c" width="640" height="360"></canvas>
+    <div id="tc">
+      <div><b data-k="ArrowLeft">◀</b><b data-k="ArrowRight">▶</b></div>
+      <div>
+        <b data-k="ArrowUp">▲</b><b data-k="KeyE">✚</b><b data-k="Space">⚔</b>
+      </div>
+    </div>
+    <script>
+      const SPR = {
+        gi: "assets/gilgamesh_32x32.png",
+        en: "assets/enkidu_32x32.png",
+        hu: "assets/humbaba_32x32.png",
+        hc: "assets/humbaba_crawl_40x32.png",
+        hw: "assets/humbaba_winged_48x40.png",
+      };
+      const I = {};
+      for (const k in SPR) {
+        I[k] = new Image();
+        I[k].src = SPR[k];
+      }
+      const c = document.getElementById("c"),
+        x = c.getContext("2d");
+      x.imageSmoothingEnabled = false;
+      const W = 640,
+        H = 360,
+        GY = 290;
+      const K = {};
+      let AC;
+      function snd(f, d = 0.1, t = "square") {
+        try {
+          AC = AC || new AudioContext();
+          const o = AC.createOscillator(),
+            g = AC.createGain();
+          o.type = t;
+          o.frequency.value = f;
+          g.gain.value = 0.05;
+          o.connect(g);
+          g.connect(AC.destination);
+          o.start();
+          g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + d);
+          o.stop(AC.currentTime + d);
+        } catch (e) {}
+      }
+      addEventListener("keydown", (e) => {
+        K[e.code] = 1;
+        music();
+        if (e.code == "KeyM" && MG) {
+          MS = !MS;
+          MG.gain.value = MS ? 0.5 : 0;
+        }
+        if (e.code.startsWith("Arrow") || e.code == "Space") e.preventDefault();
+        if (
+          !e.repeat &&
+          (e.code == "Enter" || e.code == "Space" || e.code == "KeyE")
+        )
+          adv();
+      });
+      addEventListener("keyup", (e) => (K[e.code] = 0));
+      let MG,
+        MS = 1,
+        MD;
+      function music() {
+        try {
+          AC = AC || new AudioContext();
+          if (AC.state == "suspended") AC.resume();
+          if (MG) return;
+          MG = AC.createGain();
+          MG.gain.value = 0.5;
+          MG.connect(AC.destination);
+          MD = AC.createDelay();
+          MD.delayTime.value = 0.45;
+          const fb = AC.createGain();
+          fb.gain.value = 0.45;
+          MD.connect(fb);
+          fb.connect(MD);
+          MD.connect(MG);
+          [
+            [174, 0.06],
+            [396, 0.04],
+            [528, 0.035],
+          ].forEach(([f, v], i) => {
+            const o = AC.createOscillator(),
+              g = AC.createGain(),
+              l = AC.createOscillator(),
+              lg = AC.createGain();
+            o.frequency.value = f;
+            g.gain.value = v;
+            l.frequency.value = 0.06 + i * 0.04;
+            lg.gain.value = v * 0.5;
+            l.connect(lg);
+            lg.connect(g.gain);
+            o.connect(g);
+            g.connect(MG);
+            o.start();
+            l.start();
+          });
+          const pools = {
+            a: [396, 417, 528, 639, 741, 852],
+            b: [285, 396, 417, 741, 852, 963],
+          };
+          const bell = () => {
+            const fi = cur.t == "fight",
+              p = pools[fi ? "b" : "a"],
+              f = p[(Math.random() * p.length) | 0],
+              o = AC.createOscillator(),
+              g = AC.createGain(),
+              t = AC.currentTime;
+            o.frequency.value = f;
+            g.gain.setValueAtTime(0, t);
+            g.gain.linearRampToValueAtTime(0.07, t + 0.05);
+            g.gain.exponentialRampToValueAtTime(0.001, t + 3);
+            o.connect(g);
+            g.connect(MG);
+            g.connect(MD);
+            o.start(t);
+            o.stop(t + 3.1);
+            setTimeout(bell, (fi ? 700 : 1400) + Math.random() * 900);
+          };
+          bell();
+        } catch (e) {}
+      }
+      c.onpointerdown = adv;
+      document.querySelectorAll("#tc b").forEach((b) => {
+        b.onpointerdown = (e) => {
+          K[b.dataset.k] = 1;
+          music();
+          if (b.dataset.k == "Space") adv();
+          e.preventDefault();
+        };
+        b.onpointerup = b.onpointerleave = () => (K[b.dataset.k] = 0);
+      });
+      let mode = "title",
+        step = 0,
+        cur = {},
+        P,
+        A,
+        E = [],
+        PR = [],
+        fx = [],
+        tr = [],
+        cam = 0,
+        F = {},
+        D = null,
+        T = 0,
+        shake = 0,
+        over = 0,
+        win = 0,
+        cr = 0;
+      const NAMES = {
+        gil: "Gilgamesh",
+        sol: "Sgt. Reyes",
+        enk: "Enkidu",
+        sol2: "Cpl. Hale",
+      };
+      const SP = {
+        gil: ["gi", 2, 1],
+        enk: ["en", 2, 1],
+        hum: ["hu", 3, 1],
+        hc: ["hc", 2.6, 1],
+        hw: ["hw", 2.6, -1],
+      };
+      const SOL = {
+        sol: ["#6b7a4a", "#4a5636"],
+        sol2: ["#7a6a4a", "#5a4a36"],
+        sol3: ["#4a5a7a", "#2f3a55"],
+        sol4: ["#7a4a4a", "#55302f"],
+      };
+      const FAM = {
+        f1: ["#a0527a", "#3a2a2a"],
+        f2: ["#4a8a9a", "#222"],
+        f3: ["#c9a24a", "#5a3a2a"],
+      };
+      function spr(im, cx, fy, s, f, b) {
+        const w = im.width * s,
+          h = im.height * s;
+        x.save();
+        x.translate(cx, fy - h);
+        if (f != b) {
+          x.scale(-1, 1);
+        }
+        x.drawImage(im, -w / 2, 0, w, h);
+        x.restore();
+      }
+      function man(cx, fy, f, c1, c2, t = 0, big = 1) {
+        x.save();
+        x.translate(cx, fy);
+        x.scale(f * big, big);
+        const b = Math.sin(t * 12) * 3;
+        x.fillStyle = "#222";
+        x.fillRect(-8, -14, 6, 14 + b);
+        x.fillRect(2, -14, 6, 14 - b);
+        x.fillStyle = c1;
+        x.fillRect(-9, -34, 18, 22);
+        x.fillStyle = "#d9a877";
+        x.fillRect(-6, -46, 12, 12);
+        x.fillStyle = c2;
+        x.fillRect(-8, -50, 16, 7);
+        x.fillStyle = "#111";
+        x.fillRect(6, -28, 16, 4);
+        x.restore();
+      }
+      function bull(cx, fy, f, t) {
+        x.save();
+        x.translate(cx, fy);
+        x.scale(f, 1);
+        x.fillStyle = "#4a5fa8";
+        x.fillRect(-44, -56, 76, 36);
+        x.fillRect(20, -70, 30, 34);
+        x.fillStyle = "#222";
+        const l = Math.sin(t * 14) * 5;
+        x.fillRect(-40, -22, 10, 22 + l);
+        x.fillRect(-14, -22, 10, 22 - l);
+        x.fillRect(8, -22, 10, 22 + l);
+        x.fillRect(24, -22, 10, 22 - l);
+        x.fillStyle = "#ffd24a";
+        x.fillRect(44, -84, 6, 18);
+        x.fillRect(36, -90, 8, 8);
+        x.fillRect(24, -84, 6, 14);
+        x.fillStyle = "#f33";
+        x.fillRect(42, -62, 5, 5);
+        x.restore();
+      }
+      function ish(cx, fy) {
+        x.save();
+        x.translate(cx, fy);
+        x.fillStyle = "#b3122f";
+        x.beginPath();
+        x.moveTo(0, -40);
+        x.lineTo(-52, -80);
+        x.lineTo(-30, -20);
+        x.fill();
+        x.beginPath();
+        x.moveTo(0, -40);
+        x.lineTo(52, -80);
+        x.lineTo(30, -20);
+        x.fill();
+        x.fillStyle = "#e8b923";
+        x.fillRect(-14, -50, 28, 56);
+        x.fillStyle = "#e6b48c";
+        x.fillRect(-8, -66, 16, 16);
+        x.fillStyle = "#7a2cc2";
+        x.fillRect(-11, -72, 22, 7);
+        x.fillRect(-18, 6, 36, 6);
+        x.restore();
+      }
+      function actor(n, cx, fy, f = 1, t = 0, fl = 0) {
+        if (n[0] == "x") {
+          x.save();
+          x.translate(cx, fy - 12);
+          x.rotate(Math.PI / 2);
+          x.translate(-cx, -fy);
+          actor(n.slice(1), cx, fy, 1);
+          x.restore();
+          return;
+        }
+        if (fl > 0 && ((T * 30) | 0) % 2) return;
+        if (SP[n]) {
+          const [k, s, b] = SP[n];
+          spr(I[k], cx, fy, s, f, b);
+        } else if (SOL[n]) man(cx, fy, f, ...SOL[n], t);
+        else if (FAM[n]) man(cx, fy, f, ...FAM[n], t, 0.85);
+        else if (n == "warl") man(cx, fy, f, "#4a1a1a", "#a01818", t, 1.35);
+        else if (n == "bull") bull(cx, fy, f, t);
+        else if (n == "ish") ish(cx, fy);
+        else if (n == "gh") {
+          x.globalAlpha = 0.5;
+          spr(I.gi, cx, fy - 10 - Math.sin(T * 2) * 6, 2, f, 1);
+          x.globalAlpha = 1;
+        }
+      }
+      const BG = {
+        forest: ["#0b1f10", "#24592f", "#2a1e10"],
+        sky: ["#2a1240", "#e58a4a", "#8a6a3a"],
+        dusk: ["#241636", "#d0653b", "#3a2a22"],
+        wild: ["#6a7f96", "#d8c6a0", "#9a8458"],
+        tomb: ["#0c0a09", "#2a221b", "#3b3228"],
+        desert: ["#e9b565", "#f7e2a8", "#d6a85a"],
+        dawn: ["#3a3a6a", "#f4a860", "#7a6a50"],
+      };
+      function bg(n, cm = 0) {
+        const [a, b, g] = BG[n];
+        const gr = x.createLinearGradient(0, 0, 0, GY);
+        gr.addColorStop(0, a);
+        gr.addColorStop(1, b);
+        x.fillStyle = gr;
+        x.fillRect(0, 0, W, GY);
+        if (n == "dusk" || n == "dawn") {
+          x.fillStyle = "#fff8";
+          for (let i = 0; i < 30; i++)
+            x.fillRect((i * 73) % W, (i * 41) % 150, 2, 2);
+        }
+        if (n == "sky") {
+          x.fillStyle = "#ffd98a";
+          x.beginPath();
+          x.arc(480, 120, 50, 0, 7);
+          x.fill();
+        }
+        if (n == "forest")
+          for (let i = -1; i < 12; i++) {
+            const tx = ((((i * 80 - cm * 0.5) % 960) + 960) % 960) - 80,
+              h = 150 + ((i * 37) % 50);
+            x.fillStyle = "#07140a";
+            x.fillRect(tx, GY - h, 22, h);
+            x.fillStyle = "#0f3318";
+            x.beginPath();
+            x.moveTo(tx - 34, GY - h + 50);
+            x.lineTo(tx + 11, GY - h - 40);
+            x.lineTo(tx + 56, GY - h + 50);
+            x.fill();
+          }
+        else if (n == "tomb") {
+          x.fillStyle = "#17130f";
+          for (let i = -1; i < 6; i++) {
+            const px = ((((i * 160 - cm * 0.8) % 960) + 960) % 960) - 80;
+            x.fillRect(px, 0, 40, GY);
+            x.fillStyle = "#ff9a2f";
+            x.fillRect(px + 16, 90, 8, 12 + Math.sin(T * 10 + i) * 3);
+            x.fillStyle = "#17130f";
+          }
+        } else {
+          x.fillStyle = "rgba(0,0,0,.2)";
+          x.beginPath();
+          x.moveTo(0, GY);
+          for (let i = 0; i <= W; i += 16)
+            x.lineTo(i, GY - 50 - 30 * Math.sin((i + cm * 0.3) / 70));
+          x.lineTo(W, GY);
+          x.fill();
+        }
+        x.fillStyle = g;
+        x.fillRect(0, GY, W, H - GY);
+        x.fillStyle = "rgba(0,0,0,.25)";
+        x.fillRect(0, GY, W, 4);
+      }
+      function say(l, cb) {
+        D = { l, i: 0, n: 0, cb };
+      }
+      function adv() {
+        music();
+        if (mode == "title") {
+          F = {};
+          step = 1;
+          run(STEPS[1]);
+          return;
+        }
+        if (mode == "card" || (mode == "credits" && cr > 1500)) {
+          if (mode == "credits") {
+            mode = "title";
+          } else next();
+          return;
+        }
+        if (over) {
+          run(STEPS[step]);
+          return;
+        }
+        if (!D) return;
+        snd(300, 0.04);
+        const t = D.l[D.i][1];
+        if (D.n < t.length) {
+          D.n = t.length;
+        } else {
+          D.i++;
+          D.n = 0;
+          if (D.i >= D.l.length) {
+            const cb = D.cb;
+            D = null;
+            cb && cb();
+          }
+        }
+      }
+      function next() {
+        step++;
+        run(STEPS[step]);
+      }
+      const MK = {
+        hum: ["Humbaba", 150, 50, 90, GY],
+        bull: ["Bull of Heaven", 260, 90, 70, GY],
+        ish: ["Ishtar", 220, 50, 80, GY - 30],
+        warl: ["Warlord Karza", 160, 34, 70, GY],
+      };
+      function mkE(k) {
+        const [n, hp, w, h, y] = MK[k];
+        return {
+          k,
+          n,
+          hp,
+          max: hp,
+          w,
+          h,
+          y,
+          x: 520,
+          face: -1,
+          st: 0,
+          tm: 0,
+          fl: 0,
+          ph: 0,
+          cd: 1,
+          nm: k == "hum" ? "hum" : k,
+        };
+      }
+      function run(s) {
+        D = null;
+        E = [];
+        PR = [];
+        fx = [];
+        cam = 0;
+        over = 0;
+        win = 0;
+        cur = s;
+        mode = s.t;
+        if (s.t == "fight" || s.t == "walk") {
+          P = {
+            x: s.t == "walk" ? 60 : 100,
+            y: GY,
+            vy: 0,
+            face: 1,
+            hp: 100,
+            at: 0,
+            inv: 0,
+            t: 0,
+            mv: 0,
+            nm: s.pl,
+            dmg: s.pl == "gil" ? 6 : 5,
+          };
+          A = s.al
+            ? {
+                x: 40,
+                y: GY,
+                vy: 0,
+                hp: 100,
+                mx: 100,
+                inv: 0,
+                dn: 0,
+                nm: s.al,
+                face: 1,
+                cd: 0,
+                t: 0,
+              }
+            : null;
+        }
+        if (s.t == "fight") E = s.en.map(mkE);
+        if (s.t == "walk") tr = s.trig.map((t) => ({ ...t, done: 0 }));
+        if (s.t == "dlg") say(s.lines, next);
+        if (s.t == "credits") cr = 0;
+        s.init && s.init();
+      }
+      function pop(t, px, py, col = "#ffd24a") {
+        fx.push({ t, x: px, y: py, c: col, l: 1 });
+      }
+      function hurt(d) {
+        if (P.inv > 0 || !d || P.hp <= 0) return;
+        P.hp -= d;
+        P.inv = 0.9;
+        P.vy = -220;
+        shake = 0.2;
+        snd(110, 0.15, "sawtooth");
+        pop("-" + d, P.x, P.y - 60, "#f55");
+      }
+      function hit(e, d) {
+        d *= e.k == "bull" && e.st == 2 ? 1.5 : 1;
+        e.hp -= d;
+        e.fl = 0.15;
+        pop(Math.round(d), e.x, e.y - e.h, "#fff");
+        snd(220, 0.06);
+      }
+      const ov = (a, b) =>
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y;
+      const pr = () => ({ x: P.x - 14, y: P.y - 56, w: 28, h: 56 }),
+        er = (e) => ({ x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h });
+      function mp(dt) {
+        if (P.hp > 0) {
+          const d =
+            (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0);
+          P.x += d * 170 * dt;
+          if (d) P.face = d;
+          P.mv = d;
+          P.t += d ? dt : 0;
+          if ((K.ArrowUp || K.KeyW) && P.y >= GY) P.vy = -570;
+          if ((K.Space || K.KeyJ || K.KeyK) && P.at <= 0 && cur.t == "fight") {
+            P.at = 0.3;
+            snd(400, 0.08);
+            for (const e of E)
+              if (
+                e.hp > 0 &&
+                ov(
+                  { x: P.face > 0 ? P.x : P.x - 80, y: P.y - 70, w: 80, h: 70 },
+                  er(e),
+                )
+              )
+                hit(e, P.dmg);
+          }
+        }
+        P.vy += 1300 * dt;
+        P.y += P.vy * dt;
+        if (P.y > GY) {
+          P.y = GY;
+          P.vy = 0;
+        }
+        P.at -= dt;
+        P.inv -= dt;
+      }
+      function hurtA(d) {
+        if (!A || A.hp <= 0 || A.inv > 0 || !d) return;
+        A.hp -= d;
+        A.inv = 0.8;
+        pop("-" + d, A.x, GY - 80, "#f55");
+        snd(130, 0.1, "sawtooth");
+        if (A.hp <= 0) {
+          A.hp = 0;
+          A.dn = 15;
+          A.sm = 0;
+          A.y = GY;
+          A.vy = 0;
+          pop("DOWN!", A.x, GY - 100, "#f55");
+          if (!F.rh) {
+            F.rh = 1;
+            say([
+              [
+                "Hint",
+                "Your ally is down! Stand next to them and HOLD E (or the ✚ button) to revive them before they bleed out in 15 seconds.",
+              ],
+            ]);
+          }
+        }
+      }
+      function ua(dt) {
+        if (!A) return;
+        if (A.sw > 0) A.sw -= dt;
+        A.inv -= dt;
+        if (cur.t == "fight" && A.hp <= 0) {
+          if (A.dead) return;
+          A.dn -= dt;
+          if (Math.abs(P.x - A.x) < 60 && K.KeyE && P.hp > 0) {
+            A.rv = (A.rv || 0) + dt;
+            if (A.rv >= 1.5) {
+              A.hp = 50;
+              A.rv = 0;
+              A.dn = 0;
+              A.inv = 1.5;
+              A.sc = 3;
+              pop("REVIVED!", A.x, GY - 100, "#6fe06a");
+              snd(660, 0.4, "triangle");
+            }
+          } else A.rv = 0;
+          if (A.dn <= 0 && A.hp <= 0) {
+            A.dead = 1;
+            pop("Fallen...", A.x, GY - 100, "#aaa");
+            snd(70, 0.6, "sine");
+          }
+          return;
+        }
+        if (cur.t == "fight" && A.nm == "enk") {
+          A.sc = (A.sc ?? 4) - dt;
+          if (A.sm) {
+            A.vy += 1300 * dt;
+            A.y += A.vy * dt;
+            A.x +=
+              Math.sign(A.tx - A.x) * Math.min(300 * dt, Math.abs(A.tx - A.x));
+            if (A.y >= GY) {
+              A.y = GY;
+              A.vy = 0;
+              A.sm = 0;
+              A.sc = 5;
+              A.sw = 0.4;
+              shake = 0.4;
+              snd(70, 0.3, "sawtooth");
+              pop("SMASH!", A.x, GY - 100, "#ffb347");
+              for (const e of E)
+                if (e.hp > 0 && Math.abs(e.x - A.x) < 130) hit(e, 18);
+            }
+            return;
+          }
+          if (A.sc <= 0) {
+            const e = E.find((e) => e.hp > 0);
+            if (e) {
+              A.sm = 1;
+              A.vy = -560;
+              A.y = GY - 1;
+              A.tx = e.x;
+              A.face = e.x > A.x ? 1 : -1;
+            }
+          }
+        }
+        const t = P.x - P.face * 45;
+        if (Math.abs(t - A.x) > 6) {
+          A.face = Math.sign(t - A.x);
+          A.x += A.face * 150 * dt;
+          A.t += dt;
+        }
+        A.cd -= dt;
+        if (cur.t == "fight") {
+          const e = E.find((e) => e.hp > 0 && Math.abs(e.x - A.x) < 90);
+          if (e && A.cd <= 0) {
+            A.cd = 0.9;
+            A.face = e.x > A.x ? 1 : -1;
+            hit(e, 3);
+          }
+        }
+      }
+      function ue(e, dt) {
+        e.fl -= dt;
+        e.tm += dt;
+        const dx = P.x - e.x,
+          sg = dx > 0 ? 1 : -1;
+        if (e.k == "hum") {
+          const r = e.hp / e.max;
+          if (e.ph == 0 && r <= 0.66) {
+            e.ph = 1;
+            e.nm = "hc";
+            e.h = 60;
+            e.w = 70;
+            e.tm = 0;
+            e.st = 0;
+            shake = 0.4;
+            return say([["Humbaba", "Fool! I have other shapes!"]]);
+          }
+          if (e.ph == 1 && r <= 0.33) {
+            e.ph = 2;
+            e.nm = "hw";
+            e.h = 90;
+            e.w = 80;
+            e.st = 0;
+            e.tm = 0;
+            e.y = GY - 110;
+            shake = 0.4;
+            return say([["Humbaba", "Then taste my wrath from above!"]]);
+          }
+          if (e.ph == 0) {
+            if (e.st == 0) {
+              e.face = sg;
+              e.x += sg * 55 * dt;
+              if (e.tm > 2.2) {
+                e.tm = 0;
+                if (Math.random() < 0.5) e.st = 1;
+                else {
+                  e.st = 3;
+                  e.fc = 0;
+                  pop("FIRE!", e.x, e.y - 110, "#ff8a1f");
+                  snd(90, 0.5, "sawtooth");
+                }
+              }
+            } else if (e.st == 1) {
+              e.x += e.face * 330 * dt;
+              if (e.tm > 0.35) {
+                e.st = 0;
+                e.tm = 0;
+              }
+            } else {
+              if (e.tm < 0.6) e.face = sg;
+              else {
+                e.fc -= dt;
+                if (e.fc <= 0) {
+                  e.fc = 0.05;
+                  PR.push({
+                    x: e.x + e.face * 30,
+                    y: e.y - 62 + (Math.random() - 0.5) * 10,
+                    vx: e.face * (260 + Math.random() * 60),
+                    vy: (Math.random() - 0.5) * 50,
+                    r: 5,
+                    g: 22,
+                    l: 0.55,
+                    d: 8,
+                    c: Math.random() < 0.5 ? "#ff8a1f" : "#ffd24a",
+                  });
+                }
+              }
+              if (e.tm > 1.8) {
+                e.st = 0;
+                e.tm = 0;
+              }
+            }
+          } else if (e.ph == 1) {
+            if (e.st == 0) {
+              e.face = sg;
+              if (e.tm > 0.8) {
+                e.st = 1;
+                e.tm = 0;
+              }
+            } else {
+              e.x += e.face * 400 * dt;
+              if (e.tm > 0.6 || e.x < 30 || e.x > W - 30) {
+                e.st = 0;
+                e.tm = 0;
+              }
+            }
+          } else if (e.st == 0) {
+            e.face = sg;
+            e.x += sg * 90 * dt;
+            e.y = GY - 110 + Math.sin(T * 3) * 10;
+            e.cd -= dt;
+            if (e.cd <= 0) {
+              e.cd = 1.6;
+              const an = Math.atan2(P.y - 30 - (e.y - 30), dx);
+              PR.push({
+                x: e.x,
+                y: e.y - 30,
+                vx: Math.cos(an) * 230,
+                vy: Math.sin(an) * 230,
+                r: 8,
+                d: 10,
+                c: "#ff6a1f",
+              });
+              snd(160, 0.15, "sawtooth");
+            }
+            if (e.tm > 2) {
+              e.st = 1;
+              e.tm = 0;
+              e.tx = P.x;
+            }
+          } else if (e.st == 1) {
+            e.y += 420 * dt;
+            e.x +=
+              Math.sign(e.tx - e.x) * Math.min(260 * dt, Math.abs(e.tx - e.x));
+            if (e.y >= GY) {
+              e.y = GY;
+              e.st = 2;
+            }
+          } else {
+            e.y -= 200 * dt;
+            if (e.y <= GY - 110) {
+              e.st = 0;
+              e.tm = 0;
+            }
+          }
+        }
+        if (e.k == "bull") {
+          const rg = e.hp < e.max / 2;
+          if (rg && !e.rg) {
+            e.rg = 1;
+            shake = 0.4;
+            pop("ENRAGED!", e.x, e.y - 110, "#f55");
+            snd(60, 0.5, "sawtooth");
+          }
+          if (e.st == 0) {
+            e.face = sg;
+            if (e.tm > (rg ? 0.45 : 0.7)) {
+              e.st = 1;
+              e.tm = 0;
+            }
+          } else if (e.st == 1) {
+            e.x += e.face * (rg ? 560 : 470) * dt;
+            if (e.x < 50 || e.x > W - 50) {
+              e.x = Math.max(50, Math.min(W - 50, e.x));
+              e.st = 2;
+              e.tm = 0;
+              shake = 0.3;
+              snd(80, 0.2);
+              pop("STUNNED", e.x, e.y - 90, "#8cf");
+              for (let i = 0; i < (rg ? 5 : 3); i++)
+                PR.push({
+                  x: 60 + Math.random() * (W - 120),
+                  y: 0,
+                  vx: 0,
+                  vy: 240 + Math.random() * 60,
+                  r: 8,
+                  d: 10,
+                  c: "#8a7a6a",
+                });
+            }
+          } else if (e.tm > (rg ? 0.8 : 1)) {
+            e.st = 0;
+            e.tm = 0;
+          }
+        }
+        if (e.k == "ish") {
+          const rg = e.hp < e.max / 2;
+          if (rg && !e.rg) {
+            e.rg = 1;
+            shake = 0.4;
+            pop("ENRAGED!", e.x, e.y - 110, "#f55");
+            snd(60, 0.5, "sawtooth");
+          }
+          e.y = GY - 30 + Math.sin(T * 2) * 15;
+          e.x += Math.sin(T) * 40 * dt;
+          e.cd -= dt;
+          if (e.cd <= 0) {
+            e.cd = rg ? 1.1 : 1.5;
+            const an = Math.atan2(P.y - 30 - (e.y - 40), dx);
+            for (const a of rg ? [-0.5, -0.25, 0, 0.25, 0.5] : [-0.25, 0, 0.25])
+              PR.push({
+                x: e.x,
+                y: e.y - 40,
+                vx: Math.cos(an + a) * 210,
+                vy: Math.sin(an + a) * 210,
+                r: 7,
+                d: 10,
+                c: "#c04cff",
+              });
+          }
+          if (e.tm > (rg ? 3.5 : 5)) {
+            e.tm = 0;
+            e.x = P.x < W / 2 ? W - 80 : 80;
+            snd(700, 0.2, "sine");
+            for (let i = -2; i <= 2; i++)
+              PR.push({
+                x: P.x + i * 70,
+                y: 0,
+                vx: 0,
+                vy: 280,
+                r: 7,
+                d: 10,
+                c: "#c04cff",
+              });
+          }
+        }
+        if (e.k == "warl") {
+          e.face = sg;
+          const d = Math.abs(dx);
+          if (d > 230) e.x += sg * 70 * dt;
+          else if (d < 130) e.x -= sg * 70 * dt;
+          e.cd -= dt;
+          if (e.cd <= 0) {
+            const n = e.hp < e.max / 2 ? 3 : 1;
+            e.cd = n > 1 ? 1.6 : 1.3;
+            snd(150, 0.1, "sawtooth");
+            for (let i = 0; i < n; i++)
+              PR.push({
+                x: e.x + e.face * (20 - i * 45),
+                y: GY - 30,
+                vx: e.face * 320,
+                vy: 0,
+                r: 4,
+                d: 9,
+                c: "#ffe27a",
+              });
+          }
+        }
+      }
+      function update(dt) {
+        for (const f of fx) {
+          f.l -= dt;
+          f.y -= 25 * dt;
+        }
+        fx = fx.filter((f) => f.l > 0);
+        if (D) {
+          if (D.n < D.l[D.i][1].length) D.n += 45 * dt;
+          return;
+        }
+        if (mode == "credits") {
+          cr += 40 * dt;
+          return;
+        }
+        if (mode != "fight" && mode != "walk") return;
+        if (over) return;
+        mp(dt);
+        ua(dt);
+        if (P.hp <= 0) {
+          over = 1;
+          return;
+        }
+        if (mode == "walk") {
+          P.x = Math.max(30, Math.min(cur.len, P.x));
+          cam = Math.max(0, Math.min(cur.len - W + 60, P.x - 250));
+          for (const t of tr)
+            if (!t.done && P.x >= t.x) {
+              t.done = 1;
+              t.pre && t.pre();
+              say(t.lines, t.cb);
+            }
+          return;
+        }
+        P.x = Math.max(24, Math.min(W - 24, P.x));
+        for (const e of E) {
+          if (e.hp <= 0) continue;
+          ue(e, dt);
+          if (D) return;
+          if (e.nm != "hw") e.x = Math.max(30, Math.min(W - 30, e.x));
+          {
+            const d = e.st == 1 ? 15 : e.k == "bull" && e.st == 2 ? 0 : 6;
+            if (ov(pr(), er(e))) hurt(d);
+            if (A && ov({ x: A.x - 14, y: A.y - 56, w: 28, h: 56 }, er(e)))
+              hurtA(d);
+          }
+        }
+        for (const p of PR) {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.g) p.r += p.g * dt;
+          if (p.l !== undefined && (p.l -= dt) <= 0) p.dead = 1;
+          if (
+            ov(pr(), { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 })
+          ) {
+            hurt(p.d);
+            p.dead = 1;
+          }
+          if (
+            A &&
+            A.hp > 0 &&
+            ov(
+              { x: A.x - 14, y: A.y - 56, w: 28, h: 56 },
+              { x: p.x - p.r, y: p.y - p.r, w: p.r * 2, h: p.r * 2 },
+            )
+          ) {
+            hurtA(p.d);
+            p.dead = 1;
+          }
+          if (p.x < -20 || p.x > W + 20 || p.y > GY + 20 || p.y < -20)
+            p.dead = 1;
+        }
+        PR = PR.filter((p) => !p.dead);
+        if (!win && E.every((e) => e.hp <= 0)) {
+          win = T;
+          pop("VICTORY!", W / 2, 150, "#ffd24a");
+          snd(600, 0.4, "triangle");
+        }
+        if (win && T - win > 1.6) {
+          win = 0;
+          next();
+        }
+      }
+      function wrap(s, px, py, mw, lh) {
+        let l = "";
+        for (const w of s.split(" ")) {
+          if (x.measureText(l + w).width > mw) {
+            x.fillText(l, px, py);
+            py += lh;
+            l = "";
+          }
+          l += w + " ";
+        }
+        x.fillText(l, px, py);
+      }
+      function box() {
+        const [n, t] = D.l[D.i];
+        x.fillStyle = "rgba(10,6,4,.92)";
+        x.fillRect(20, H - 112, W - 40, 98);
+        x.strokeStyle = "#e8c76a";
+        x.lineWidth = 2;
+        x.strokeRect(20, H - 112, W - 40, 98);
+        x.fillStyle = "#e8c76a";
+        x.font = "bold 14px Courier New";
+        x.fillText(n, 34, H - 92);
+        x.fillStyle = "#f6ead0";
+        x.font = "14px Courier New";
+        wrap(t.slice(0, D.n | 0), 34, H - 70, W - 68, 19);
+        if (D.n >= t.length) x.fillText("▼", W - 46, H - 24);
+      }
+      function ctext(s, y, sz = 14, col = "#f3e3b8") {
+        x.fillStyle = col;
+        x.font = sz + "px Courier New";
+        x.textAlign = "center";
+        x.fillText(s, W / 2, y);
+        x.textAlign = "left";
+      }
+      const flame = (cx) => {
+        x.fillStyle = "#4a2a14";
+        x.fillRect(cx - 40, GY - 16, 80, 16);
+        x.fillRect(cx - 30, GY - 30, 60, 14);
+        for (let i = 0; i < 7; i++) {
+          const h = 30 + Math.sin(T * 9 + i * 2) * 14;
+          x.fillStyle = i % 2 ? "#ff8a1f" : "#ffd24a";
+          x.fillRect(cx - 36 + i * 11, GY - 30 - h, 10, h);
+        }
+      };
+      const plant = (cx, cy) => {
+        x.fillStyle = "#6fe06a";
+        x.fillRect(cx - 2, cy, 4, 20);
+        x.fillRect(cx - 10, cy + 4, 8, 4);
+        x.fillRect(cx + 2, cy - 2, 8, 4);
+        x.fillStyle = "#fff8";
+        x.fillRect(cx - 4, cy - 8, 8, 8);
+      };
+      function draw() {
+        x.save();
+        x.clearRect(0, 0, W, H);
+        if (shake > 0)
+          x.translate((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 8);
+        if (mode == "title") {
+          bg("forest", T * 30);
+          actor("gil", 250, GY, 1, 0);
+          actor("enk", 200, GY, 1, 0);
+          actor("hum", 460, GY, -1);
+          ctext("GILGAMESH", 90, 48, "#ffd24a");
+          ctext("TALES", 125, 28, "#f3e3b8");
+          ctext("Press ENTER or tap to begin", 200, 16);
+          ctext(
+            "Move: arrows / WASD   Jump: up / W   Attack: SPACE / J   Advance text: ENTER   Music: M",
+            330,
+            11,
+            "#c9b98a",
+          );
+        } else if (mode == "card") {
+          x.fillStyle = "#000";
+          x.fillRect(0, 0, W, H);
+          cur.lines.forEach((l, i) =>
+            ctext(l, 150 + i * 30, i ? 15 : 22, i ? "#c9b98a" : "#ffd24a"),
+          );
+          ctext("ENTER to continue", 330, 11, "#8a7a5a");
+        } else if (mode == "credits") {
+          x.fillStyle = "#000";
+          x.fillRect(0, 0, W, H);
+          cur.lines.forEach((l, i) => {
+            const y = H - cr + i * 26;
+            if (y > -20 && y < H + 20)
+              ctext(
+                l,
+                y,
+                l[0] == "#" ? 20 : 13,
+                l[0] == "#" ? "#ffd24a" : "#f3e3b8",
+              );
+          });
+          if (cr > 1500)
+            ctext(
+              "Thank you for playing. Press ENTER for the title screen.",
+              H / 2,
+              14,
+              "#ffd24a",
+            );
+        } else {
+          bg(cur.bg, cam);
+          x.save();
+          x.translate(-cam, 0);
+          if (mode == "dlg")
+            for (const [n, cx, f] of cur.cast) actor(n, cx, GY, f || 1, 0);
+          else {
+            cur.deco && cur.deco();
+            if (A) {
+              if (A.hp <= 0 && cur.t == "fight") actor("x" + A.nm, A.x, GY, 1);
+              else actor(A.nm, A.x, A.y, A.face, A.t, A.inv > 0 ? 0.1 : 0);
+              if (A.sw > 0) {
+                const r = (0.4 - A.sw) / 0.4;
+                x.strokeStyle = "#ffb347";
+                x.lineWidth = 5;
+                x.beginPath();
+                x.ellipse(A.x, GY, r * 130, r * 28, 0, Math.PI, 2 * Math.PI);
+                x.stroke();
+              }
+            }
+            for (const e of E)
+              if (e.hp > 0) {
+                actor(e.nm, e.x, e.y, e.face, T, e.fl);
+                if (e.k == "hum" && e.st == 3 && e.tm < 0.6) {
+                  x.fillStyle = "#ff8a1f";
+                  x.beginPath();
+                  x.arc(e.x + e.face * 26, e.y - 62, 4 + e.tm * 14, 0, 7);
+                  x.fill();
+                }
+              }
+            actor(P.nm, P.x, P.y, P.face, P.t, P.inv > 0 ? 0.1 : 0);
+            if (P.at > 0) {
+              x.strokeStyle = "#fff";
+              x.lineWidth = 4;
+              x.beginPath();
+              x.arc(
+                P.x + P.face * 20,
+                P.y - 32,
+                46,
+                P.face > 0 ? -1 : Math.PI - 1,
+                P.face > 0 ? 1 : Math.PI + 1,
+              );
+              x.stroke();
+            }
+            for (const p of PR) {
+              x.fillStyle = p.c;
+              x.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+            }
+          }
+          x.restore();
+          if (mode == "fight" || mode == "walk") {
+            x.fillStyle = "#000a";
+            x.fillRect(10, 10, 154, 16);
+            x.fillStyle = "#4fd16a";
+            x.fillRect(12, 12, (150 * Math.max(0, P.hp)) / 100, 12);
+            x.fillStyle = "#fff";
+            x.font = "11px Courier New";
+            x.fillText(NAMES[P.nm], 14, 38);
+            if (A && mode == "fight") {
+              x.fillStyle = "#000a";
+              x.fillRect(10, 46, 154, 12);
+              x.fillStyle = A.hp > 0 ? "#5fa8e8" : "#d1453b";
+              x.fillRect(
+                12,
+                48,
+                150 * (A.hp > 0 ? A.hp / A.mx : Math.max(0, A.dn) / 15),
+                8,
+              );
+              x.fillStyle = "#fff";
+              x.fillText(
+                (NAMES[A.nm] || "Ally") +
+                  (A.dead
+                    ? " (fallen)"
+                    : A.hp <= 0
+                      ? " DOWN " + Math.ceil(A.dn) + "s"
+                      : ""),
+                14,
+                72,
+              );
+              if (A.hp <= 0 && !A.dead && Math.abs(P.x - A.x) < 60) {
+                x.textAlign = "center";
+                x.fillStyle = "#6fe06a";
+                x.font = "13px Courier New";
+                x.fillText("Hold E to revive", A.x, A.y - 84);
+                x.textAlign = "left";
+                x.fillStyle = "#000a";
+                x.fillRect(A.x - 30, A.y - 76, 60, 6);
+                x.fillStyle = "#6fe06a";
+                x.fillRect(A.x - 30, A.y - 76, (60 * (A.rv || 0)) / 1.5, 6);
+              }
+            }
+            const e = E.find((e) => e.hp > 0);
+            if (e) {
+              x.fillStyle = "#000a";
+              x.fillRect(W - 264, 10, 254, 16);
+              x.fillStyle = "#d1453b";
+              x.fillRect(W - 262, 12, (250 * e.hp) / e.max, 12);
+              x.fillStyle = "#fff";
+              x.fillText(e.n, W - 262, 38);
+            }
+            if (mode == "walk" && cam == 0 && P.x < 200)
+              ctext("Walk right  →", 60, 14, "#fff");
+          }
+          for (const f of fx) {
+            x.globalAlpha = Math.min(1, f.l * 2);
+            x.fillStyle = f.c;
+            x.font = "bold 14px Courier New";
+            x.textAlign = "center";
+            x.fillText(f.t, f.x - cam, f.y);
+            x.textAlign = "left";
+            x.globalAlpha = 1;
+          }
+          if (over) {
+            x.fillStyle = "#000b";
+            x.fillRect(0, 0, W, H);
+            ctext("You have fallen.", 160, 26, "#f55");
+            ctext("Press ENTER or tap to try again", 200, 15);
+          }
+          if (D) box();
+        }
+        x.restore();
+      }
+      const G = "Gilgamesh",
+        N = "Narrator";
+      const STEPS = [
+        0,
+        {
+          t: "dlg",
+          bg: "forest",
+          cast: [
+            ["gil", 200],
+            ["enk", 130],
+            ["hum", 500, -1],
+          ],
+          lines: [
+            [
+              G,
+              "Enkidu, the Cedar Forest awaits. Humbaba guards it, and he has terrorized men for ages.",
+            ],
+            [
+              "Enkidu",
+              "I know these woods, brother. Stay close, and strike when he lunges.",
+            ],
+            [
+              "Hint",
+              "Move: arrows or WASD. Jump: up or W. Attack: SPACE or J. Jump over bullets and dodge lunges!",
+            ],
+            ["Humbaba", "Who dares enter the sacred cedars?!"],
+          ],
+        },
+        { t: "fight", bg: "forest", pl: "gil", al: "enk", en: ["hum"] },
+        {
+          t: "dlg",
+          bg: "forest",
+          cast: [
+            ["gil", 200],
+            ["enk", 130],
+            ["xhum", 480],
+          ],
+          lines: [
+            ["Humbaba", "Spare me, Gilgamesh... I will serve you!"],
+            ["Enkidu", "Do not listen. End it, or he will return."],
+            [
+              N,
+              "The guardian falls, and the great cedars are felled for the gates of Uruk.",
+            ],
+          ],
+        },
+        {
+          t: "dlg",
+          bg: "sky",
+          cast: [
+            ["gil", 200],
+            ["enk", 130],
+            ["ish", 500],
+          ],
+          lines: [
+            [
+              "Ishtar",
+              "Gilgamesh, be my husband! I will give you a chariot of lapis and gold!",
+            ],
+            [G, "You have wronged every lover you ever took. I refuse."],
+            ["Ishtar", "Then, Anu, give me the Bull of Heaven to avenge me!"],
+            ["Enkidu", "Brother, the sky is splitting. Here it comes!"],
+          ],
+        },
+        { t: "fight", bg: "sky", pl: "gil", al: "enk", en: ["bull"] },
+        {
+          t: "dlg",
+          bg: "sky",
+          cast: [
+            ["gil", 200],
+            ["enk", 130],
+            ["xbull", 480],
+            ["ish", 560, -1],
+          ],
+          lines: [
+            ["Ishtar", "You killed my bull! I curse you both!"],
+            ["Enkidu", "Her rage is divine, Gilgamesh. Be ready."],
+          ],
+        },
+        { t: "fight", bg: "sky", pl: "gil", al: "enk", en: ["ish"] },
+        {
+          t: "dlg",
+          bg: "dusk",
+          cast: [
+            ["gil", 260],
+            ["xen", 380],
+          ],
+          lines: [
+            [
+              N,
+              "The gods meet in council. Someone must pay for the death of Humbaba and the Bull of Heaven. They choose Enkidu.",
+            ],
+            [
+              "Enkidu",
+              "Gilgamesh... the gods have judged me. I feel the dark rising.",
+            ],
+            [G, "No! Stay with me, brother!"],
+            ["Enkidu", "Remember me... and do not fear the road ahead."],
+            [N, "Enkidu dies."],
+          ],
+        },
+        {
+          t: "walk",
+          bg: "dusk",
+          pl: "gil",
+          len: 700,
+          deco: () => {
+            actor("xen", 200, GY);
+            flame(560);
+          },
+          trig: [
+            {
+              x: 150,
+              lines: [
+                [
+                  G,
+                  "Six days and seven nights I wept, until a worm fell from your nose.",
+                ],
+              ],
+            },
+            {
+              x: 520,
+              lines: [
+                [
+                  G,
+                  "Let the mountains, the forests, and the rivers mourn with me. Rest, my friend.",
+                ],
+                [
+                  N,
+                  "Gilgamesh commissions a statue of gold and lapis lazuli, and a funeral feast for the whole city.",
+                ],
+              ],
+              cb: () => next(),
+            },
+          ],
+        },
+        {
+          t: "card",
+          lines: [
+            "Gilgamesh now fears death.",
+            "He sets out to find Utnapishtim, who lives forever.",
+          ],
+        },
+        {
+          t: "walk",
+          bg: "wild",
+          pl: "gil",
+          len: 1500,
+          init: () => {
+            F = {};
+          },
+          deco: () => {
+            if (!F.got && !F.lost) plant(900, GY - 22);
+            if (F.got) plant(P.x, P.y - 80);
+            if (F.lost) {
+              const sx = 1230 + (T - F.ts) * 70;
+              x.fillStyle = "#3a7a2a";
+              for (let i = 0; i < 8; i++)
+                x.fillRect(sx + i * 6, GY - 6 + Math.sin(T * 8 + i) * 4, 7, 5);
+            }
+          },
+          trig: [
+            {
+              x: 300,
+              lines: [
+                [
+                  N,
+                  "He crosses mountains guarded by scorpion-men and the waters of death.",
+                ],
+              ],
+            },
+            {
+              x: 600,
+              lines: [
+                [
+                  "Utnapishtim",
+                  "You could not defeat sleep for seven days. Yet I will tell you a secret: a plant on the sea floor that makes the old young again.",
+                ],
+              ],
+            },
+            {
+              x: 900,
+              pre: () => {
+                F.got = 1;
+                snd(800, 0.3, "triangle");
+              },
+              lines: [
+                [
+                  N,
+                  "Gilgamesh dives and seizes the thorny plant. Its name: Man Becomes Young Again.",
+                ],
+              ],
+            },
+            {
+              x: 1200,
+              lines: [
+                [
+                  G,
+                  "I will share it with the elders of Uruk and carry my people to youth.",
+                ],
+              ],
+              cb: () => {
+                F.got = 0;
+                F.lost = 1;
+                F.ts = T;
+                snd(100, 0.4, "sawtooth");
+                say([
+                  [
+                    N,
+                    "While he bathed, a serpent snatched the plant and shed its skin. Gilgamesh wept.",
+                  ],
+                ]);
+              },
+            },
+            {
+              x: 1420,
+              lines: [
+                [
+                  G,
+                  "Empty handed... All I can show is the walls of Uruk, built to last longer than I will.",
+                ],
+              ],
+              cb: () => next(),
+            },
+          ],
+        },
+        { t: "card", lines: ["Roughly 4,500 years later", "Southern Iraq"] },
+        {
+          t: "dlg",
+          bg: "desert",
+          cast: [
+            ["sol", 260],
+            ["sol2", 210],
+            ["sol3", 160],
+            ["sol4", 110],
+          ],
+          lines: [
+            [
+              "Reyes",
+              "Command says the dig site near Uruk was looted. We just check the tomb and report back.",
+            ],
+            [
+              "Hale",
+              "Four of us in a four thousand year old grave. What could go wrong?",
+            ],
+            ["Doc", "Mills, stop touching things."],
+            ["Mills", "I touched one thing!"],
+          ],
+        },
+        {
+          t: "walk",
+          bg: "tomb",
+          pl: "sol",
+          al: "sol2",
+          len: 900,
+          init: () => {
+            F = {};
+          },
+          deco: () => {
+            x.fillStyle = "#8a7a5a";
+            x.fillRect(340, GY - 80, 50, 80);
+            x.fillStyle = "#5a4a30";
+            for (let i = 0; i < 5; i++)
+              x.fillRect(348, GY - 70 + i * 12, 34, 3);
+            if (F.dead) {
+              actor("xsol3", F.dx, GY);
+              actor("xsol4", F.dx + 55, GY);
+            } else {
+              actor("sol3", P.x - 80, GY, P.face, P.t);
+              actor("sol4", P.x - 115, GY, P.face, P.t);
+            }
+            if (F.amb) actor("warl", 820, GY, -1);
+          },
+          trig: [
+            {
+              x: 360,
+              lines: [
+                [
+                  "Tablet",
+                  "Here lies Gilgamesh, King of Uruk, two-thirds god and one-third man.",
+                ],
+                [
+                  "Reyes",
+                  "He was a king. And he looks like he is still watching us.",
+                ],
+              ],
+            },
+            {
+              x: 600,
+              pre: () => {
+                F.amb = 1;
+              },
+              lines: [
+                ["Hale", "Fresh boot prints. We are not alone down here."],
+                [
+                  "Warlord Karza",
+                  "Americans, in MY tomb? The gold of Gilgamesh belongs to me.",
+                ],
+                ["Hale", "Contact! Get down!"],
+              ],
+              cb: () => {
+                F.dead = 1;
+                F.dx = P.x - 120;
+                shake = 0.6;
+                snd(90, 0.5, "sawtooth");
+                say(
+                  [
+                    [N, "Gunfire fills the tomb. Doc and Mills fall."],
+                    ["Reyes", "DOC! MILLS!"],
+                    ["Hale", "They are gone, Reyes. He is coming. Fight!"],
+                  ],
+                  next,
+                );
+              },
+            },
+          ],
+        },
+        { t: "fight", bg: "tomb", pl: "sol", al: "sol2", en: ["warl"] },
+        {
+          t: "dlg",
+          bg: "tomb",
+          cast: [
+            ["sol", 200],
+            ["sol2", 160],
+            ["xwarl", 470],
+          ],
+          lines: [
+            ["Hale", "It is over. Help me carry them out."],
+            [
+              "Reyes",
+              "We came to check a tomb. We are leaving with two friends in our arms.",
+            ],
+            [N, "They take Doc and Mills home."],
+          ],
+        },
+        { t: "card", lines: ["Days later", "A flight home"] },
+        {
+          t: "walk",
+          bg: "dawn",
+          pl: "sol",
+          al: "sol2",
+          len: 900,
+          deco: () => {
+            actor("f1", 720, GY, -1);
+            actor("f2", 760, GY, -1);
+            actor("f3", 800, GY, -1);
+          },
+          trig: [
+            {
+              x: 400,
+              lines: [
+                [N, "Two flag-draped caskets cross the field in silence."],
+              ],
+            },
+            {
+              x: 680,
+              lines: [
+                ["Mother", "You are home. Oh, thank God you are home."],
+                ["Reyes", "I am home. But they are not."],
+                ["Hale", "We carry them with us. We live for them now."],
+                [N, "The families embrace. Slowly, they begin to move on."],
+              ],
+              cb: () => next(),
+            },
+          ],
+        },
+        {
+          t: "dlg",
+          bg: "tomb",
+          cast: [["gh", 320]],
+          lines: [
+            [
+              N,
+              "Far away, in the silent tomb of Uruk, a king still watches the living.",
+            ],
+            ["Ghost of Gilgamesh", "I wish I had your wisdom."],
+          ],
+        },
+        {
+          t: "credits",
+          lines: [
+            "# GILGAMESH TALES",
+            "",
+            "A game by Jikardo M. Wood",
+            "",
+            "# REFERENCES",
+            "The Epic of Gilgamesh, Standard Babylonian version",
+            "(Tablets II to XI: Humbaba, the Bull of Heaven,",
+            "the death of Enkidu, the plant of rejuvenation)",
+            "Andrew George, The Babylonian Gilgamesh Epic (2003)",
+            "N. K. Sandars, The Epic of Gilgamesh (1960)",
+            "Sumerian poem Gilgamesh and Huwawa",
+            "(Humbaba was called Huwawa in Sumerian)",
+            "",
+            "# SPRITES",
+            "Gilgamesh, Enkidu, and Humbaba (3 forms)",
+            "supplied by the player",
+            "",
+            "# ORIGINAL FICTION",
+            "The modern-day soldiers, the warlord,",
+            "and the closing scene are invented for this game.",
+            "Bull of Heaven, Ishtar, and soldiers are drawn in code.",
+            "",
+            "# CAST",
+            "Gilgamesh, King of Uruk",
+            "Enkidu",
+            "Humbaba",
+            "Ishtar and the Bull of Heaven",
+            "Sgt. Reyes, Cpl. Hale, Doc, Mills",
+            "Warlord Karza",
+            "",
+            "Thank you for playing.",
+          ],
+        },
+      ];
+      let last = 0;
+      function loop(ts) {
+        const dt = Math.min(0.05, (ts - last) / 1000 || 0);
+        last = ts;
+        T += dt;
+        shake -= dt;
+        update(dt);
+        draw();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    </script>
+  </body>
+</html>
